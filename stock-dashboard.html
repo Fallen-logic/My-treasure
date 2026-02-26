@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lightweight-charts/4.1.3/lightweight-charts.standalone.production.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: #2a2a3a;
+    --accent: #00e5a0;
+    --accent2: #ff4d6d;
+    --accent3: #ffd166;
+    --text: #e8e8f0;
+    --muted: #6b6b85;
+    --up: #00e5a0;
+    --down: #ff4d6d;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid bg */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(10,10,15,0.92);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    color: var(--accent);
+  }
+
+  .logo span { color: var(--text); }
+
+  .last-updated {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 32px 24px;
+  }
+
+  /* Ticker strip */
+  .ticker-strip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 20px;
+    margin-bottom: 32px;
+    display: flex;
+    gap: 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ticker-strip::-webkit-scrollbar { display: none; }
+
+  .ticker-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    padding: 6px 12px;
+    border-radius: 6px;
+    transition: background 0.2s;
+    white-space: nowrap;
+    min-width: fit-content;
+  }
+  .ticker-item:hover { background: var(--surface2); }
+  .ticker-item.active { background: rgba(0,229,160,0.1); border: 1px solid rgba(0,229,160,0.3); }
+
+  .ticker-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  .ticker-price {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .ticker-change {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+  }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+
+  /* Main chart area */
+  .chart-section {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .chart-header {
+    padding: 20px 24px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .chart-title-area { display: flex; flex-direction: column; gap: 4px; }
+  .chart-stock-name {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -1px;
+  }
+  .chart-stock-meta {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .chart-price-area { text-align: right; }
+  .chart-current-price {
+    font-family: 'Space Mono', monospace;
+    font-size: 28px;
+    font-weight: 700;
+  }
+  .chart-price-change {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    margin-top: 2px;
+  }
+
+  /* Controls */
+  .chart-controls {
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ctrl-group {
+    display: flex;
+    gap: 4px;
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 4px;
+  }
+
+  .ctrl-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.5px;
+  }
+  .ctrl-btn:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+  .ctrl-btn.active { background: var(--accent); color: #000; font-weight: 700; }
+
+  .ctrl-divider {
+    width: 1px;
+    background: var(--border);
+    margin: 4px 4px;
+  }
+
+  #chart-container {
+    width: 100%;
+    height: 420px;
+    position: relative;
+  }
+
+  .chart-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    z-index: 10;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .spinner {
+    width: 32px;
+    height: 32px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Mini cards grid */
+  .mini-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+    margin-top: 24px;
+  }
+
+  .mini-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .mini-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.2s;
+  }
+  .mini-card:hover { border-color: rgba(0,229,160,0.3); transform: translateY(-2px); }
+  .mini-card:hover::before { transform: scaleX(1); }
+  .mini-card.active { border-color: var(--accent); background: rgba(0,229,160,0.05); }
+  .mini-card.active::before { transform: scaleX(1); }
+
+  .mini-ticker { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 1px; margin-bottom: 6px; }
+  .mini-price {
+    font-family: 'Space Mono', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .mini-change {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+  }
+  .mini-name { font-size: 11px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .error-msg {
+    padding: 40px;
+    text-align: center;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+  }
+
+  @media (max-width: 600px) {
+    .header { padding: 12px 16px; }
+    .container { padding: 16px 12px; }
+    #chart-container { height: 300px; }
+    .chart-current-price { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">STOCK<span>EYE</span></div>
+  <div class="last-updated" id="last-updated">Loading...</div>
+</div>
+
+<div class="container">
+
+  <!-- Ticker strip -->
+  <div class="ticker-strip" id="ticker-strip">
+    <div style="color:var(--muted);font-size:12px;padding:8px;font-family:'Space Mono',monospace">Loading prices...</div>
+  </div>
+
+  <!-- Main chart -->
+  <div class="chart-section">
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title-area">
+          <div class="chart-stock-name" id="chart-title">—</div>
+          <div class="chart-stock-meta" id="chart-meta">Select a stock below</div>
+        </div>
+        <div class="chart-price-area">
+          <div class="chart-current-price" id="chart-price">—</div>
+          <div class="chart-price-change" id="chart-change">—</div>
+        </div>
+      </div>
+
+      <div class="chart-controls">
+        <div class="ctrl-group" id="timeframe-group">
+          <button class="ctrl-btn active" data-tf="1D">1D</button>
+          <button class="ctrl-btn" data-tf="1W">1W</button>
+          <button class="ctrl-btn" data-tf="1M">1M</button>
+          <button class="ctrl-btn" data-tf="3M">3M</button>
+          <button class="ctrl-btn" data-tf="1Y">1Y</button>
+        </div>
+        <div class="ctrl-divider"></div>
+        <div class="ctrl-group" id="charttype-group">
+          <button class="ctrl-btn active" data-ct="candlestick">Candle</button>
+          <button class="ctrl-btn" data-ct="line">Line</button>
+          <button class="ctrl-btn" data-ct="bar">Bar</button>
+        </div>
+      </div>
+
+      <div id="chart-container">
+        <div class="chart-loading" id="chart-loading">
+          <div class="spinner"></div>
+          <div class="loading-text">Select a stock to view chart</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mini cards -->
+  <div class="mini-grid" id="mini-grid">
+    <!-- populated by JS -->
+  </div>
+
+</div>
+
+<script>
+const STOCKS = [
+  { ticker: 'TCS',       yf: 'TCS.NS',        name: 'Tata Consultancy' },
+  { ticker: 'SBI',       yf: 'SBIN.NS',        name: 'State Bank of India' },
+  { ticker: 'HDFC',      yf: 'HDFCBANK.NS',    name: 'HDFC Bank' },
+  { ticker: 'ICICI',     yf: 'ICICIBANK.NS',   name: 'ICICI Bank' },
+  { ticker: 'TITAN',     yf: 'TITAN.NS',       name: 'Titan Company' },
+  { ticker: 'INFOSYS',   yf: 'INFY.NS',        name: 'Infosys' },
+  { ticker: 'CIPLA',     yf: 'CIPLA.NS',       name: 'Cipla' },
+  { ticker: 'ULTRATECH', yf: 'ULTRACEMCO.NS',  name: 'UltraTech Cement' },
+  { ticker: 'RELIANCE',  yf: 'RELIANCE.NS',    name: 'Reliance Industries' },
+  { ticker: 'NIFTY',     yf: '%5ENSEI',        name: 'Nifty 50 Index' },
+  { ticker: 'BANKNIFTY', yf: '%5ENSEBANK',     name: 'Bank Nifty Index' },
+  { ticker: 'INDIAVIX',  yf: '%5EINDIAVIX',    name: 'India VIX' },
+  { ticker: 'SENSEX',    yf: '%5EBSESN',       name: 'BSE Sensex' },
+];
+
+// Timeframe config → {period, interval}
+const TF_CONFIG = {
+  '1D': { period: '1d',  interval: '5m'  },
+  '1W': { period: '5d',  interval: '30m' },
+  '1M': { period: '1mo', interval: '1d'  },
+  '3M': { period: '3mo', interval: '1d'  },
+  '1Y': { period: '1y',  interval: '1wk' },
+};
+
+let state = {
+  prices: {},
+  activeStock: null,
+  timeframe: '1D',
+  chartType: 'candlestick',
+  chart: null,
+  series: null,
+};
+
+// ── FETCH QUOTE ──────────────────────────────────────────────
+async function fetchQuote(yf) {
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${yf}?range=1d&interval=1d`;
+    const r = await fetch(url);
+    const d = await r.json();
+    const meta = d.chart.result[0].meta;
+    return {
+      price: meta.regularMarketPrice,
+      prev:  meta.previousClose || meta.chartPreviousClose,
+    };
+  } catch { return null; }
+}
+
+// ── FETCH OHLCV ──────────────────────────────────────────────
+async function fetchOHLCV(yf, tf) {
+  const { period, interval } = TF_CONFIG[tf];
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${yf}?range=${period}&interval=${interval}`;
+    const r = await fetch(url);
+    const d = await r.json();
+    const res = d.chart.result[0];
+    const ts    = res.timestamp;
+    const q     = res.indicators.quote[0];
+
+    if (!ts) return [];
+
+    return ts.map((t, i) => ({
+      time:  t,
+      open:  q.open[i]  || q.close[i],
+      high:  q.high[i]  || q.close[i],
+      low:   q.low[i]   || q.close[i],
+      close: q.close[i] || 0,
+      value: q.close[i] || 0,
+    })).filter(x => x.close > 0);
+  } catch { return []; }
+}
+
+// ── INIT PRICES ──────────────────────────────────────────────
+async function loadAllPrices() {
+  const results = await Promise.all(STOCKS.map(s => fetchQuote(s.yf)));
+  STOCKS.forEach((s, i) => {
+    if (results[i]) state.prices[s.ticker] = results[i];
+  });
+  renderTicker();
+  renderMiniCards();
+  document.getElementById('last-updated').textContent =
+    'Updated: ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+}
+
+// ── RENDER TICKER STRIP ───────────────────────────────────────
+function renderTicker() {
+  const strip = document.getElementById('ticker-strip');
+  strip.innerHTML = STOCKS.map(s => {
+    const p = state.prices[s.ticker];
+    if (!p) return `<div class="ticker-item"><span class="ticker-name">${s.ticker}</span><span class="ticker-price">—</span></div>`;
+    const chg = p.price - p.prev;
+    const pct = (chg / p.prev * 100);
+    const cls = chg >= 0 ? 'up' : 'down';
+    const sign = chg >= 0 ? '+' : '';
+    return `
+      <div class="ticker-item ${state.activeStock === s.ticker ? 'active' : ''}" onclick="selectStock('${s.ticker}')">
+        <span class="ticker-name">${s.ticker}</span>
+        <span class="ticker-price">₹${p.price.toLocaleString('en-IN', {maximumFractionDigits:2})}</span>
+        <span class="ticker-change ${cls}">${sign}${pct.toFixed(2)}%</span>
+      </div>`;
+  }).join('');
+}
+
+// ── RENDER MINI CARDS ─────────────────────────────────────────
+function renderMiniCards() {
+  const grid = document.getElementById('mini-grid');
+  grid.innerHTML = STOCKS.map(s => {
+    const p = state.prices[s.ticker];
+    let priceHtml = '<span style="color:var(--muted)">—</span>';
+    let changeHtml = '';
+    if (p) {
+      const chg = p.price - p.prev;
+      const pct = (chg / p.prev * 100);
+      const cls = chg >= 0 ? 'up' : 'down';
+      const sign = chg >= 0 ? '+' : '';
+      priceHtml = `<span>₹${p.price.toLocaleString('en-IN', {maximumFractionDigits:2})}</span>`;
+      changeHtml = `<div class="mini-change ${cls}">${sign}${pct.toFixed(2)}% ${sign}${Math.abs(chg).toFixed(2)}</div>`;
+    }
+    return `
+      <div class="mini-card ${state.activeStock === s.ticker ? 'active' : ''}" onclick="selectStock('${s.ticker}')">
+        <div class="mini-ticker">${s.ticker}</div>
+        <div class="mini-price">${priceHtml}</div>
+        ${changeHtml}
+        <div class="mini-name">${s.name}</div>
+      </div>`;
+  }).join('');
+}
+
+// ── SELECT STOCK ──────────────────────────────────────────────
+async function selectStock(ticker) {
+  state.activeStock = ticker;
+  renderTicker();
+  renderMiniCards();
+  await loadChart();
+}
+
+// ── LOAD CHART ────────────────────────────────────────────────
+async function loadChart() {
+  const ticker = state.activeStock;
+  if (!ticker) return;
+
+  const stock = STOCKS.find(s => s.ticker === ticker);
+  const p = state.prices[ticker];
+
+  // Header
+  document.getElementById('chart-title').textContent = ticker;
+  document.getElementById('chart-meta').textContent = stock.name;
+
+  if (p) {
+    const chg = p.price - p.prev;
+    const pct = (chg / p.prev * 100);
+    const cls = chg >= 0 ? 'up' : 'down';
+    const sign = chg >= 0 ? '+' : '';
+    document.getElementById('chart-price').textContent =
+      '₹' + p.price.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    document.getElementById('chart-price').className = `chart-current-price ${cls}`;
+    document.getElementById('chart-change').textContent =
+      `${sign}${chg.toFixed(2)} (${sign}${pct.toFixed(2)}%)`;
+    document.getElementById('chart-change').className = `chart-price-change ${cls}`;
+  }
+
+  // Show loading
+  const loading = document.getElementById('chart-loading');
+  loading.style.display = 'flex';
+  loading.querySelector('.loading-text').textContent = `Loading ${ticker}...`;
+
+  const data = await fetchOHLCV(stock.yf, state.timeframe);
+
+  // Destroy old chart
+  const container = document.getElementById('chart-container');
+  if (state.chart) { state.chart.remove(); state.chart = null; state.series = null; }
+
+  loading.style.display = 'none';
+
+  if (!data.length) {
+    container.innerHTML = `<div class="error-msg">No data available for ${ticker} on this timeframe.</div>`;
+    return;
+  }
+
+  // Create chart
+  state.chart = LightweightCharts.createChart(container, {
+    width: container.clientWidth,
+    height: container.clientHeight || 420,
+    layout: {
+      background: { color: '#111118' },
+      textColor: '#6b6b85',
+    },
+    grid: {
+      vertLines: { color: '#1a1a24' },
+      horzLines: { color: '#1a1a24' },
+    },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    rightPriceScale: { borderColor: '#2a2a3a' },
+    timeScale: {
+      borderColor: '#2a2a3a',
+      timeVisible: state.timeframe === '1D' || state.timeframe === '1W',
+    },
+  });
+
+  const upColor   = '#00e5a0';
+  const downColor = '#ff4d6d';
+
+  if (state.chartType === 'candlestick') {
+    state.series = state.chart.addCandlestickSeries({
+      upColor, downColor,
+      borderUpColor: upColor, borderDownColor: downColor,
+      wickUpColor: upColor, wickDownColor: downColor,
+    });
+    state.series.setData(data);
+  } else if (state.chartType === 'line') {
+    state.series = state.chart.addLineSeries({
+      color: upColor, lineWidth: 2,
+      crosshairMarkerVisible: true,
+      crosshairMarkerRadius: 4,
+    });
+    state.series.setData(data.map(d => ({ time: d.time, value: d.close })));
+  } else if (state.chartType === 'bar') {
+    state.series = state.chart.addBarSeries({
+      upColor, downColor,
+    });
+    state.series.setData(data);
+  }
+
+  state.chart.timeScale().fitContent();
+
+  // Resize observer
+  new ResizeObserver(() => {
+    if (state.chart) state.chart.applyOptions({ width: container.clientWidth });
+  }).observe(container);
+}
+
+// ── CONTROLS ──────────────────────────────────────────────────
+document.getElementById('timeframe-group').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-tf]');
+  if (!btn) return;
+  state.timeframe = btn.dataset.tf;
+  document.querySelectorAll('[data-tf]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (state.activeStock) await loadChart();
+});
+
+document.getElementById('charttype-group').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-ct]');
+  if (!btn) return;
+  state.chartType = btn.dataset.ct;
+  document.querySelectorAll('[data-ct]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (state.activeStock) await loadChart();
+});
+
+// ── BOOT ──────────────────────────────────────────────────────
+loadAllPrices().then(() => {
+  selectStock('NIFTY');
+});
+
+// Auto-refresh every 5 minutes
+setInterval(loadAllPrices, 5 * 60 * 1000);
+</script>
+</body>
+</html>
